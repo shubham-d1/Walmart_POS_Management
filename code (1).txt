@@ -1,0 +1,332 @@
+// progarm
+
+package com.bigdata.spark.sparkcore
+
+import org.apache.spark.sql._
+import org.apache.spark.sql.functions._
+
+object csvdata {
+  def main(args: Array[String]) {
+    val spark = SparkSession.builder.master("local[*]").appName("csvdata").getOrCreate()
+    //    val ssc = new StreamingContext(spark.sparkContext, Seconds(10))
+    val sc = spark.sparkContext
+
+    val data="D:\\bigdata\\dataset\\datasets\\10000Records.csv"
+
+     val df=spark.read.format("csv").option("header","true").load(data)
+
+    val col=df.columns.map(x=>x.toLowerCase.replaceAll("[^a-zA-Z]",""))
+
+    val result=df.toDF(col:_*)
+
+    result.show()
+
+
+
+    import spark.implicits._
+    import spark.sql
+
+    spark.stop()
+  }
+}
+
+
+
+///program for complex query
+
+package com.bigdata.spark.sparkcore
+
+import org.apache.spark.sql._
+import org.apache.spark.sql.functions._
+
+object jsoncomplex {
+  def main(args: Array[String]) {
+    val spark = SparkSession.builder.master("local[*]").appName("jsoncomplex").getOrCreate()
+    //    val ssc = new StreamingContext(spark.sparkContext, Seconds(10))
+    val sc = spark.sparkContext
+
+    import spark.implicits._
+    import spark.sql
+    val data="D:\\bigdata\\dataset\\datasets\\companies.json"
+    val r=spark.read.format("json").load(data)
+
+    r.createOrReplaceTempView("temp")
+    val res=spark.sql("select  rs.*, rs.person.*   from temp  lateral view explode(relationships) a as rs ").drop("person")
+
+
+    res.show(4)
+    r.printSchema()
+
+
+
+    spark.stop()
+  }
+}
+
+
+
+
+/// complex query 2nd 
+
+package com.bigdata.spark.sparkcore
+
+import org.apache.spark.sql._
+import org.apache.spark.sql.functions._
+
+object jsonworldbank {
+  def main(args: Array[String]) {
+    val spark = SparkSession.builder.master("local[*]").appName("complexjson").getOrCreate()
+    //    val ssc = new StreamingContext(spark.sparkContext, Seconds(10))
+    val sc = spark.sparkContext
+
+    import spark.implicits._
+    import spark.sql
+    val data="D:\\bigdata\\dataset\\datasets\\world_bank.json"
+    val df = spark.read.format("json").load(data)
+
+    // df.printSchema()
+    //  df.show(5)
+    df.createOrReplaceTempView("tab")
+    val query =
+      """select `_id`.`$oid` idoid, approvalfy, board_approval_month,boardapprovaldate,
+        |borrower,closingdate,country_namecode, countrycode, countryname,countryshortname,
+        |docty,envassesmentcategorycode,grantamt, ibrdcommamt, id, idacommamt, impagency,
+        |mjthemecode,prodline,prodlinetext,productlinetype
+        |lendinginstr,lendinginstrtype,lendprojectcost, mp.Name majorsector_percent_name, mp.Percent majorsector_percent_percent,
+        | mn.code mjsector_namecode_code, mn.name mjsector_namecode_name, project_abstract.cdata project_abstractdata,
+        | mtn.code mjtheme_namecode_code, mtn.name mjtheme_namecode_name,
+        |regionname, projectstatusdisplay, projectfinancialtype, pdoc.DocDate projectdocsdocdate, pdoc.DocType projectdocsdoctype,
+        | pdoc.DocURL projectdocsurl, pdoc.EntityID projectdocsEntity, project_name,
+        |  s.Name sectorname, sector1.Name sector1name, sector1.Percent sector1percent,
+        |sector2.Name sector2name, sector2.Percent sector2percent,
+        | sector4.Name sector4name, sector3.Name sector3name, sector3.Percent sector3percent,
+        | sn.code sector_namecode_code, sn.name sector_namecode_name,  status, source, sectorcode, supplementprojectflg,
+        |theme1.Name theme1name, theme1.Percent theme1percent,
+        | tn.code theme_namecode_code, tn.name theme_namecode_name, totalamt,
+        | themecode, totalcommamt,url
+        | from tab lateral view explode(sector_namecode) a as sn
+        |   lateral view explode(theme_namecode) t as tn
+        |   lateral view explode(sector) s as s
+        |   lateral view explode(majorsector_percent) t as mp
+        |   lateral view explode(mjsector_namecode) t as mn
+        |   lateral view explode(mjtheme_namecode) t as mtn
+        |   lateral view explode(projectdocs) a as pdoc
+        |   """.stripMargin
+    val res = spark.sql(query)
+    res.show(5)
+    df.printSchema()
+    res.printSchema()
+    spark.stop()
+  }
+}
+
+
+
+// map filter program
+
+
+
+package com.bigdata.spark.sparkcore
+
+import org.apache.spark.sql._
+import org.apache.spark.sql.functions._
+
+object mapfilter {
+  def main(args: Array[String]) {
+    val spark = SparkSession.builder.master("local[*]").appName("mapfilter").getOrCreate()
+    //    val ssc = new StreamingContext(spark.sparkContext, Seconds(10))
+    val sc = spark.sparkContext
+
+    val data="D:\\bigdata\\dataset\\datasets\\asl.csv"
+
+    val rdd=sc.textFile(data)
+    val res=rdd.flatMap(x=>x.split(","))
+
+
+  // val rdr=spark.read.format("csv").option("header","true").load(data)
+    ////val col=rdd.first()
+    //val res=rdd.filter(x=>x!=col).map(x=>x.split(",")).map(x=>(x(2),1)).reduceByKey((a,b)=>a+b)
+    //rdr.take(3).foreach(println)
+
+   // rdr.createOrReplaceTempView("temp")
+   // val res=spark.sql("select city, count(*) cnt from temp group by city ")
+    res.take(3).foreach(println)
+
+    import spark.implicits._
+    import spark.sql
+
+    spark.stop()
+  }
+}
+
+
+
+/// jdbc mysql program
+
+
+package com.bigdata.spark.sparkcore
+
+import org.apache.spark.sql._
+import org.apache.spark.sql.functions._
+
+object mysqldata {
+  def main(args: Array[String]) {
+    val spark = SparkSession.builder.master("local[*]").appName("mysqldata").getOrCreate()
+    //    val ssc = new StreamingContext(spark.sparkContext, Seconds(10))
+    val sc = spark.sparkContext
+    import spark.implicits._
+    import spark.sql
+    //val tabs=Array("employee","cust")
+    val url = "jdbc:mysql://tcsmysql.cuyyhkhvpxwu.ap-south-1.rds.amazonaws.com:3306/mysqldb"
+
+    val tbl="(select table_name from information_schema.tables where table_schema='mysqldb') a"
+
+    val df1=spark.read.format("jdbc").option("url",url).option("user","myusername").option("password","mypassword").option("dbtable",tbl).option("driver","com.mysql.jdbc.Driver").load()
+    val tabs=df1.rdd.map(x=>x(0)).collect.toList
+    tabs.foreach {x=>
+    //  val query = "(select officecode,count(*) from employee group by officecode) tab"
+
+      println($"importing $x table")
+      val df = spark.read.format("jdbc").option("url", url).option("user", "myusername").option("password", "mypassword").option("dbtable", s"$x").option("driver","com.mysql.jdbc.Driver").load()
+
+      df.show()
+      //df.write.mode(SaveMode.Append).format("hive").saveAsTable(s"$x")
+
+    }
+
+
+
+    spark.stop()
+  }
+}
+
+
+
+/// oracle importing program
+
+
+package com.bigdata.spark.sparkcore
+
+import org.apache.spark.sql._
+import org.apache.spark.sql.functions._
+
+object oracledata {
+  def main(args: Array[String]) {
+    val spark = SparkSession.builder.master("local[*]").enableHiveSupport().appName("oracledata").getOrCreate()
+    //    val ssc = new StreamingContext(spark.sparkContext, Seconds(10))
+    val sc = spark.sparkContext
+
+    import spark.implicits._
+    import spark.sql
+
+    //    val qry = "(select * from EMP where sal>2000) tab"
+    val url = "jdbc:oracle:thin:@//myoracledb.conadtfguis7.ap-south-1.rds.amazonaws.com:1521/ORCL"
+    val allt = "(SELECT table_name FROM all_tables where TABLESPACE_NAME='USERS') abcd"
+    val df1 = spark.read.format("jdbc").option("url", url).option("user", "ousername").option("password", "opassword").option("dbtable", allt).option("driver", "oracle.jdbc.driver.OracleDriver").load()
+    val tabs = df1.rdd.map(x=>x(0)).collect.toList
+    //    val tabs = Array("EMP","DEPT","ABHIDF")
+    tabs.foreach {x=>
+      println($"importing $x table")
+      val df = spark.read.format("jdbc").option("url", url).option("user", "ousername").option("password", "opassword").option("dbtable", s"$x").option("driver", "oracle.jdbc.driver.OracleDriver").load()
+      //val df = spark.read.format("jdbc").option("url", url).option("user", "ousername").option("password", "opassword").option("dbtable", "EMP").option("driver", "oracle.jdbc.driver.OracleDriver").load()
+      // val df = spark.read.format("jdbc").option("url",url).option("user","ousername").option("password","opassword").option("dbtable",qry).option("driver","oracle.jdbc.driver.OracleDriver").load()
+      df.show()
+      df.write.mode(SaveMode.Append).format("hive").saveAsTable(s"$x")
+    }
+
+    spark.stop()
+  }
+}
+
+/// spark stremming
+
+
+package com.bigdata.spark.sparkcore
+
+//SPARK STREMING PROGRAMME : -
+
+//package com.tcs.bigdata.spark.sparkstreaming
+
+import java.util.Properties
+
+import org.apache.spark.sql.{SaveMode, SparkSession}
+import org.apache.spark.sql.functions._
+import org.apache.spark.streaming._
+
+object sparkstreaming {
+  def main(args: Array[String]) {
+    val spark = SparkSession.builder.master("local[*]").appName("sparkstreaming").getOrCreate()
+    val ssc = new StreamingContext(spark.sparkContext, Seconds(10))
+    val sc = spark.sparkContext
+
+    import spark.implicits._
+    import spark.sql
+    //dstream
+    val lines = ssc.socketTextStream("ec2-13-126-106-151.ap-south-1.compute.amazonaws.com", 1234)
+    lines.foreachRDD { x =>
+
+      // Get the singleton instance of SparkSession
+      val spark = SparkSession.builder.config(x.sparkContext.getConf).getOrCreate()
+      import spark.implicits._
+      val prop = new java.util.Properties()
+      prop.setProperty("user","msuername")
+      prop.setProperty("password","mspassword")
+      prop.setProperty("driver","com.microsoft.sqlserver.jdbc.SQLServerDriver")
+
+      //val url ="jdbc:oracle:thin:@//myoracledb.conadtfguis7.ap-south-1.rds.amazonaws.com:1521/ORCL"
+      val url = "jdbc:sqlserver://mdabdenmssql.ck6vgv6qae1n.us-east-2.rds.amazonaws.com:1433;databaseName=rafidb;"
+      // Convert RDD[String] to DataFrame
+      val df = x.map(x=>x.split(",")).map(x=>(x(0),x(1),x(2))).toDF("name","age","city")
+      df.show()
+      df.createOrReplaceTempView("tab")
+      val mas = spark.sql("select * from tab where city='mas'")
+      mas.show()
+      mas.write.mode(SaveMode.Append).jdbc(url,"de18tab",prop)
+      //   mas.write.mode(SaveMode.Overwrite).jdbc(ourl,"otherlive",oprop)
+    }
+
+
+    ssc.start() // Start the computation
+    ssc.awaitTermination()  // Wait for the computation to terminate
+
+  }
+}
+
+
+// spark stremming
+
+
+
+package com.bigdata.spark.sparkcore
+
+import org.apache.spark.sql._
+import org.apache.spark.sql.functions._
+import org.apache.spark._
+import org.apache.spark.streaming._
+import org.apache.spark.streaming.StreamingContext._
+
+import java.util.Properties
+
+object streamtest
+{
+  def main(args: Array[String]) {
+    val spark=SparkSession.builder.master("local[*]").appName("streamtest").getOrCreate()
+     val ssc=new StreamingContext(spark.sparkContext,Seconds(10))
+    val lines=ssc.socketTextStream("ec2-13-233-166-22.ap-south-1.compute.amazonaws.com",1234)
+    val res=lines.foreachRDD { x=>
+      import spark.implicits._
+      val df=x.map(x=>x.split(",")).map(x=>(x(0),x(1),x(2))).toDF("name","age","city")
+      df.createOrReplaceTempView("temp")
+      val res=spark.sql("select * from temp")
+      val url="jdbc:mysql://tcsdb.cuyyhkhvpxwu.ap-south-1.rds.amazonaws.com:3306/mydb"
+      val pro=new java.util.Properties()
+      pro.setProperty("user","myusername")
+      pro.setProperty("password","mypassword")
+      pro.setProperty("driver","com.mysql.jdbc.Driver")
+      res.show()
+      res.write.mode(SaveMode.Append).jdbc(url,"temp",pro)
+    }
+    ssc.start()
+    ssc.awaitTermination()
+  }
+}

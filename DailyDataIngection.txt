@@ -1,0 +1,142 @@
+package project
+
+import org.apache.spark.sql._
+import org.apache.spark.sql.types.{DoubleType, IntegerType, StringType, StructField, StructType, TimestampType}
+//import com.typesafe.config.{Config,ConfigFactory}
+//import GkcFunctions.readSchema
+import org.apache.log4j.{Level,Logger}
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import org.apache.spark.sql.functions.{col,when}
+
+
+object DailyDatingIngestion {
+  def main(args: Array[String]): Unit = {
+    val spark=SparkSession.builder().appName("DailyDataIngestion").master("local[*]").getOrCreate()
+    val sc = spark.sparkContext
+
+    //    Logger.getRootLogger.setLevel(r)
+    //Reading landing data from config file
+
+
+
+    //giving structure to input data
+
+    val landingData=StructType(List(
+      StructField("Sale_Id", StringType, true),
+      StructField("Product_id", StringType, true),
+      StructField("Quantity_Sold", IntegerType, true),
+      StructField("Vendor_Id", StringType, true),
+      StructField("Sale_Date", TimestampType, true),
+      StructField("Sale_amount", DoubleType, true),
+      StructField("Sale_currency", StringType, true)
+    ))
+
+
+   val holddataschema=StructType(List(
+      StructField("Sale_Id", StringType, true),
+      StructField("Product_id", StringType, true),
+      StructField("Quantity_Sold", IntegerType, true),
+      StructField("Vendor_Id", StringType, true),
+      StructField("Sale_Date", TimestampType, true),
+      StructField("Sale_amount", DoubleType, true),
+      StructField("Sale_currency", StringType, true)
+    ))
+
+    //handling dates
+    //   val todaysDay=LocalDate.now()
+    //    println(todaysDay)
+    //    val form="_"+todaysDay.format(DateTimeFormatter.ofPattern("ddMMyyyy"))
+    val curDate="_19072020"
+    //val preDay="_"+todaysDay.minusDays(1).format(DateTimeFormatter.ofPattern("ddMMyyyy"))
+    val preDay="_18072020"
+    //  println(currDay)
+    //    println(form)
+
+    //reading first day file data:
+
+
+
+    val FreshData=spark.read.schema(landingData).option("delimiter","|")
+      .csv("D:\\bigdata\\project\\alisir\\Data\\Inputs\\Sales_Landing\\SalesDump"+curDate)
+    //filtering valid data
+    //val invalid2=df1.filter(col("Quantity_Sold").isNull || col("Vendor_Id").isNull)
+    FreshData.createOrReplaceTempView("freshData")
+
+
+    //reading previous day Hold data from output directory
+    val HoldData = spark.read.schema(holddataschema)
+      .option("header",true)
+      .option("delimiter","|")
+      .csv( "D:\\bigdata\\project\\alisir\\Data\\Outputs\\Hold\\HoldData" + preDay)
+
+    HoldData.createOrReplaceTempView("holddata")
+    //one way to get answer
+
+
+    //second way to get answer (VALID DATA)
+    val refereshLandingData=spark.sql("select f.Sale_Id,f.Product_ID," +
+      "if(f.Quantity_Sold is NUll,h.Quantity_Sold,f.Quantity_Sold) as Quantity_Sold ," +
+      "if(f.Vendor_Id is NULL,h.Vendor_Id,f.Vendor_Id) as Vendor_Id," +
+      "f.Sale_Date,f.Sale_Amount,f.Sale_Currency " +
+      "from freshData f left join holddata h " +
+      "on f.Sale_Id=h.Sale_Id")
+
+   /* val refereshLandingData=FreshData.join(HoldData,FreshData("Sale_Id")===HoldData("Sale_Id"),"left_outer")
+      .withColumn("Quantity_Sold",when(col("Quantity_Sold_ld").isNull,
+        col("Quantity_Sold_phd")).otherwise(col("Quantity_Sold_ld")))
+      .withColumn("Vendor_Id",
+        when(col("Vendor_Id_1v").isNull,col("Vendor_Id_phd"))
+          .otherwise(col("Vendor_Id_1v")))
+      .select("Sale_Id","Product_ID","Quantity_Sold","Vendor_Id",
+        "Sale_Date","Sale_Amount","Sale_Currency").drop("Quantity_Sold_ld","Quantity_Sold_phd"
+      ,"Vendor_Id_phd","Vendor_Id_1v","f.Product_ID","f.Sale_Date","f.Sale_Amount","f.Sale_Currency")
+   */
+    refereshLandingData.show()
+
+
+    //refereshLandingData.createOrReplaceTempView("refreshLandingData")
+    val validDataDf=refereshLandingData.filter(col("Quantity_Sold").isNotNull
+      && col("Vendor_Id").isNotNull)
+    validDataDf.createOrReplaceTempView("validData")
+
+    validDataDf.show()
+
+
+
+    val releaseholdData=spark.sql("select v.Sale_Id from validData v " +
+      "inner join holddata h " +
+      "on v.Sale_Id=h.Sale_Id")
+
+    releaseholdData.createOrReplaceTempView("releaseholdData")
+
+
+
+    val notRealeaseFromHoldData=spark.sql("select * from holddata " +
+      "where Sale_Id NOT IN (select Sale_Id from releaseholdData)")
+
+    notRealeaseFromHoldData.createOrReplaceTempView("notReleasefromHoldData")
+    //writing hold data into output directory
+
+    notRealeaseFromHoldData.show()
+
+
+    val inValidData=refereshLandingData.filter(col("Quantity_Sold").isNull || col("Quantity_Sold")<=0
+      || col("Vendor_Id").isNull)
+      .union(notRealeaseFromHoldData)
+
+    inValidData.show()
+
+    //writing valid and invalid data to output dir
+    validDataDf.write.mode("overwrite")
+      .option("delimiter","|")
+      .option("header",true)
+      .csv("D:\\bigdata\\project\\alisir\\Data" + "\\Outputs\\Valid\\ValidData" + curDate)
+
+
+    inValidData.write.mode("overwrite")
+      .option("delimiter","|")
+      .option("header",true)
+      .csv("D:\\bigdata\\project\\alisir\\Data\\Outputs\\Hold\\HoldData" + curDate)
+  }
+}
